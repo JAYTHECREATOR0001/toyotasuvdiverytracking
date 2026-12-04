@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Toyota Fleet Tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --sky:#87ceeb;--sky-2:#bfe6f6;--red:#eb0a1e;
+  --bg:#eef2f5;--surface:#fff;--surface-2:#f6f8fa;--line:#dde4ea;--ink:#101c26;--muted:#5f7283;--accent:#0a6ea8;--ok:#13804a;--warn:#b4560a;
+  --shadow:0 1px 2px rgba(16,28,38,.06),0 8px 24px rgba(16,28,38,.08);
+}
+@media (prefers-color-scheme:dark){:root{--bg:#0c141b;--surface:#131f29;--surface-2:#0f1a22;--line:#223340;--ink:#e7f0f6;--muted:#8da3b3;--accent:#5bb4de;--ok:#4fd08a;--warn:#f0a35a;--shadow:0 8px 24px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.view{display:none;height:100%}
+.view.active{display:block}
+
+/* Splash */
+#splash{background:radial-gradient(120% 90% at 50% 0%,var(--sky-2) 0%,var(--sky) 60%,#6ab9e0 100%);color:#08283b}
+#splash.active{display:grid;place-items:center;padding:24px}
+.login{width:min(420px,100%);text-align:center}
+.logo-badge{width:132px;height:132px;margin:0 auto 22px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 10px 30px rgba(8,40,59,.25)}
+.logo-badge svg{width:92px}
+.login h1{font-size:13px;letter-spacing:.32em;margin:0 0 26px;font-weight:600;opacity:.8}
+.login form{background:rgba(255,255,255,.92);border-radius:14px;padding:6px;display:flex;box-shadow:0 10px 30px rgba(8,40,59,.2)}
+.login input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:16px;padding:14px 16px;color:#08283b;outline:none}
+.login input::placeholder{color:#5b7a8c}
+.btn{border:0;background:var(--red);color:#fff;font:inherit;font-weight:600;padding:0 22px;border-radius:10px;cursor:pointer;min-height:44px}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.login .msg{min-height:20px;margin-top:12px;font-size:13px;color:#7a0b16}
+.login .foot{margin-top:34px;font-size:12px;opacity:.65}
+
+/* App chrome */
+.shell{display:flex;flex-direction:column;height:100%}
+.appbar{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+.appbar svg{width:34px;flex:none}
+.appbar .title{font-weight:650}
+.appbar .sub{color:var(--muted);font-size:12px}
+.appbar .spacer{flex:1}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+
+/* Search */
+.page{flex:1;overflow:auto;padding:20px;max-width:1040px;width:100%;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.q{padding:16px 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.q code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.meter{height:3px;background:var(--line);overflow:hidden}
+.meter>i{display:block;height:100%;width:0;background:var(--accent)}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-weight:600;color:var(--muted);text-align:left;padding:10px 14px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl .mono{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;border:1px solid rgba(0,0,0,.25);vertical-align:-1px}
+.scroll-x{overflow-x:auto}
+.result{margin-top:16px;display:none}
+.result.show{display:block}
+.result button{all:unset;display:block;width:100%;cursor:pointer;box-sizing:border-box}
+.result .hit{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:18px;border-radius:14px;border:2px solid var(--accent);background:var(--surface)}
+.result .hit:hover{background:var(--surface-2)}
+.result h3{margin:0 0 2px;font-size:17px}
+.tier{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#e8d08a;background:#17130a;border:1px solid #6d5a1f}
+.go{color:var(--accent);font-weight:600;white-space:nowrap}
+.thumb{width:140px}
+
+/* Tracking */
+.track{flex:1;display:grid;grid-template-columns:1fr;min-height:0}
+@media(min-width:900px){.track{grid-template-columns:1fr 360px}}
+#map{height:100%;min-height:320px;background:#dfe6ea}
+.side{overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px;background:var(--bg);border-left:1px solid var(--line)}
+.panel{padding:16px}
+.panel h4{margin:0 0 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.state{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(19,128,74,.5);animation:p 1.6s infinite}
+.pulse.stopped{background:var(--warn);animation:none}
+@keyframes p{70%{box-shadow:0 0 0 9px rgba(19,128,74,0)}100%{box-shadow:0 0 0 0 rgba(19,128,74,0)}}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:9px 14px}
+dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
+.bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+.bar>i{display:block;height:100%;width:0;background:var(--accent)}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.log li{display:grid;grid-template-columns:62px 1fr;gap:8px}
+.log time{color:var(--muted);font:12px ui-monospace,Menlo,monospace}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions .btn{padding:0 14px;font-size:13px;min-height:38px}
+.toast{position:absolute;z-index:1000;left:16px;bottom:16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--muted);box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+.mapwrap{position:relative;min-height:0}
+
+/* Car marker */
+.car-icon{filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.car-icon .rot{width:30px;height:62px;transform-origin:50% 50%;transition:transform .4s linear}
+.pin{display:grid;place-items:center}
+</style>
+</head>
+<body>
+
+<!-- 1. Splash / employee login -->
+<main id="splash" class="view active">
+  <div class="login">
+    <div class="logo-badge"><svg viewBox="-60 -40 120 80" role="img" aria-label="Toyota"><g fill="none" stroke="#eb0a1e" stroke-width="6"><ellipse rx="54" ry="35"/><ellipse cx="0" cy="-4" rx="31" ry="14"/><ellipse cx="0" cy="4" rx="13" ry="27"/></g></svg></div>
+    <h1>FLEET TRACKING</h1>
+    <form id="loginForm" autocomplete="off">
+      <input id="empInput" inputmode="numeric" maxlength="10" placeholder="Insert employee number" aria-label="Employee number">
+      <button class="btn" type="submit">Continue</button>
+    </form>
+    <div class="msg" id="loginMsg" role="alert"></div>
+    <div class="foot">Authorised Toyota (GB) personnel only</div>
+  </div>
+</main>
+
+<!-- 2. Database search -->
+<main id="search" class="view">
+  <div class="shell">
+    <header class="appbar">
+      <svg viewBox="-60 -40 120 80"><g fill="none" stroke="#eb0a1e" stroke-width="7"><ellipse rx="54" ry="35"/><ellipse cx="0" cy="-4" rx="31" ry="14"/><ellipse cx="0" cy="4" rx="13" ry="27"/></g></svg>
+      <div><div class="title">Vehicle Registry</div><div class="sub">Toyota (GB) · Fleet &amp; Connected Services</div></div>
+      <span class="spacer"></span><span class="chip" id="empChip"></span>
+    </header>
+    <div class="page">
+      <div class="card">
+        <div class="q"><code id="queryText">SELECT * FROM vehicles WHERE member_tier = 'PLATINUM PRO'</code><span class="chip" id="scanCount">0 records</span></div>
+        <div class="meter"><i id="meter"></i></div>
+        <div class="scroll-x"><table class="tbl" aria-live="off">
+          <thead><tr><th>VIN</th><th>Model</th><th>Colour</th><th>Reg</th><th>Depot</th><th>Status</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+      </div>
+      <div class="result" id="result">
+        <p style="color:var(--muted);margin:0 0 8px">1 match · select to open live tracking</p>
+        <button id="hit" type="button" aria-label="Open tracking for Toyota RAV4"></button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 3. Tracking -->
+<main id="tracking" class="view">
+  <div class="shell">
+    <header class="appbar">
+      <svg viewBox="-60 -40 120 80"><g fill="none" stroke="#eb0a1e" stroke-width="7"><ellipse rx="54" ry="35"/><ellipse cx="0" cy="-4" rx="31" ry="14"/><ellipse cx="0" cy="4" rx="13" ry="27"/></g></svg>
+      <div><div class="title">RAV4 · Live Tracking</div><div class="sub">Reg LS74 RVH · Jasvir Singh</div></div>
+      <span class="spacer"></span><span class="chip">United Kingdom</span>
+    </header>
+    <div class="track">
+      <div class="mapwrap"><div id="map"></div><div class="toast" id="toast">Loading route…</div></div>
+      <aside class="side">
+        <section class="card panel">
+          <div class="state"><span class="pulse" id="pulse"></span><span id="stateText">Acquiring GPS…</span></div>
+          <div class="bar"><i id="progress"></i></div>
+          <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px"><span id="coveredTxt">0.0 mi</span><span id="remainTxt">—</span></div>
+        </section>
+        <section class="card panel">
+          <h4>Telemetry</h4>
+          <dl>
+            <dt>Speed</dt><dd id="speed">—</dd>
+            <dt>Elapsed</dt><dd id="elapsed">00:00:00</dd>
+            <dt>Heading</dt><dd id="heading">—</dd>
+            <dt>Position</dt><dd id="pos" style="font-family:ui-monospace,Menlo,monospace;font-size:12px">—</dd>
+            <dt>Powertrain</dt><dd>Hybrid · 2.5 L</dd>
+            <dt>Last ping</dt><dd id="ping">—</dd>
+          </dl>
+        </section>
+        <section class="card panel">
+          <h4>Vehicle</h4>
+          <dl>
+            <dt>Model</dt><dd>Toyota RAV4 SUV</dd><dt>Colour</dt><dd>Pearl White</dd>
+            <dt>Driver</dt><dd>Jasvir Singh</dd><dt>Membership</dt><dd>Adpulse · Platinum Pro</dd>
+            <dt>Destination</dt><dd>37 Hughes Road,<br>Hayes UB3 3AW</dd>
+          </dl>
+        </section>
+        <section class="card panel"><h4>Activity</h4><ul class="log" id="log"></ul></section>
+        <div class="actions">
+          <button class="btn ghost" id="followBtn" type="button">Following: on</button>
+          <button class="btn ghost" id="restartBtn" type="button">Restart trip</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+
+/* ===================== Config ===================== */
+const CONFIG = Object.freeze({
+  employeePattern: /^\d{4,10}$/,
+  searchMs: 10000,
+  tripMs: 2 * 60 * 60 * 1000,      // 2 hours of movement
+  stopAt: 0.86,                     // fraction of route where the car halts
+  origin: { name: "Slough", lat: 51.5105, lng: -0.5950 },
+  destination: { name: "37 Hughes Road, Hayes UB3 3AW", lat: 51.5036, lng: -0.4198 },
+  geocodeUrl: "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=gb&q=",
+  routeUrl: (a, b) => `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`,
+  fallbackRoute: [ // approximate M4 corridor, used only if routing service is unreachable
+    [51.5105,-0.5950],[51.5090,-0.5700],[51.5040,-0.5400],[51.4990,-0.5100],[51.4960,-0.4800],
+    [51.4950,-0.4550],[51.4975,-0.4410],[51.5010,-0.4330],[51.5030,-0.4260],[51.5036,-0.4198]
+  ],
+  storageKey: "toyota-rav4-trip-start"
+});
+
+const RAV4 = Object.freeze({ model: "RAV4", colour: "Pearl White", hex: "#f4f6f7", reg: "LS74 RVH", depot: "Heathrow", owner: "Jasvir Singh", tier: "Adpulse Platinum Pro" });
+const MODELS = ["Yaris","Yaris Cross","Corolla","Corolla Touring","C-HR","Camry","Prius","Aygo X","Highlander","Land Cruiser","Hilux","bZ4X","GR86","GR Supra","Proace City","Mirai"];
+const COLOURS = [["Attitude Black","#1b1d20"],["Pearl White","#f4f6f7"],["Silver","#aeb4b9"],["Emotional Red","#a6141f"],["Dark Blue","#1d2f52"],["Grey","#5d646b"],["Bronze","#8a6a45"]];
+const DEPOTS = ["Heathrow","Park Royal","Slough","Brentford","Reading","Epsom","Wimbledon","Croydon"];
+
+/* ===================== Utilities ===================== */
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, "0");
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const rand = (chars, n) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+const clock = (ms) => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; };
+const toRad = (d) => d * Math.PI / 180;
+const toDeg = (r) => r * 180 / Math.PI;
+const storage = {
+  get: () => { try { return localStorage.getItem(CONFIG.storageKey); } catch { return null; } },
+  set: (v) => { try { localStorage.setItem(CONFIG.storageKey, v); } catch { /* ignore */ } },
+  clear: () => { try { localStorage.removeItem(CONFIG.storageKey); } catch { /* ignore */ } }
+};
+const fetchJson = async (url, ms = 7000) => {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+};
+
+/* ===================== Router ===================== */
+const Views = {
+  show(id) { document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === id)); if (id === "tracking") Tracker.invalidate(); }
+};
+
+/* ===================== Geo ===================== */
+const Geo = {
+  haversine(a, b) {
+    const R = 6371000, dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  },
+  bearing(a, b) {
+    const y = Math.sin(toRad(b.lng - a.lng)) * Math.cos(toRad(b.lat));
+    const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lng - a.lng));
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  },
+  compass: (deg) => ["N","NE","E","SE","S","SW","W","NW"][Math.round(deg / 45) % 8]
+};
+
+class Route {
+  constructor(points) {
+    this.points = points;
+    this.cum = [0];
+    for (let i = 1; i < points.length; i++) this.cum.push(this.cum[i - 1] + Geo.haversine(points[i - 1], points[i]));
+    this.length = this.cum[this.cum.length - 1];
+  }
+  at(distance) {
+    const d = Math.max(0, Math.min(distance, this.length));
+    let lo = 0, hi = this.cum.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (this.cum[mid] <= d) lo = mid; else hi = mid; }
+    const a = this.points[lo], b = this.points[hi], seg = this.cum[hi] - this.cum[lo] || 1, t = (d - this.cum[lo]) / seg;
+    return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t, bearing: Geo.bearing(a, b), index: lo };
+  }
+  slice(distance) {
+    const p = this.at(distance);
+    return [...this.points.slice(0, p.index + 1), p].map((x) => [x.lat, x.lng]);
+  }
+}
+
+const RouteService = {
+  async geocodeDestination() {
+    try {
+      const [hit] = await fetchJson(CONFIG.geocodeUrl + encodeURIComponent("37 Hughes Road, Hayes, UB3 3AW"));
+      if (hit) return { ...CONFIG.destination, lat: +hit.lat, lng: +hit.lon };
+    } catch { /* use configured coordinates */ }
+    return CONFIG.destination;
+  },
+  async load() {
+    const dest = await this.geocodeDestination();
+    try {
+      const data = await fetchJson(CONFIG.routeUrl(CONFIG.origin, dest), 9000);
+      const coords = data.routes[0].geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
+      return { route: new Route(coords), dest, live: true };
+    } catch {
+      const pts = CONFIG.fallbackRoute.map(([lat, lng]) => ({ lat, lng }));
+      pts[pts.length - 1] = { lat: dest.lat, lng: dest.lng };
+      return { route: new Route(pts), dest, live: false };
+    }
+  }
+};
+
+/* ===================== Login ===================== */
+const Login = {
+  init() {
+    $("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = $("empInput").value.trim();
+      if (!CONFIG.employeePattern.test(id)) { $("loginMsg").textContent = "Invalid employee number. Please try again."; return; }
+      $("loginMsg").textContent = "";
+      $("empChip").textContent = `Employee ${id}`;
+      Views.show("search");
+      Search.start();
+    });
+  }
+};
+
+/* ===================== Database search ===================== */
+const Search = {
+  timers: [],
+  fakeRow() {
+    const [colour, hex] = pick(COLOURS);
+    return { vin: "JT" + rand("ABCDEFGHJKLMNPRSTUVWXYZ0123456789", 15), model: pick(MODELS), colour, hex, reg: `${rand("ABCDEFGHKLMNOPRSUVWYZ", 2)}${pick(["73","74","24","25"])} ${rand("ABCDEFGHJKLMNPRSTUVWXYZ", 3)}`, depot: pick(DEPOTS), status: pick(["In service","Stock","Service","Delivered"]) };
+  },
+  rowHtml(r, hit = false) {
+    return `<tr${hit ? ' style="background:var(--surface-2);font-weight:600"' : ""}><td class="mono">${r.vin}</td><td>Toyota ${r.model}</td><td><span class="dot" style="background:${r.hex}"></span>${r.colour}</td><td class="mono">${r.reg}</td><td>${r.depot}</td><td>${r.status}</td></tr>`;
+  },
+  start() {
+    this.stop();
+    const rows = $("rows");
+    $("result").classList.remove("show");
+    $("meter").style.width = "0%";
+    const t0 = performance.now(), total = 2481336;
+    const refresh = () => { rows.innerHTML = Array.from({ length: 9 }, () => this.rowHtml(this.fakeRow())).join(""); };
+    refresh();
+    this.timers.push(setInterval(refresh, 110));
+    this.timers.push(setInterval(() => {
+      const p = Math.min((performance.now() - t0) / CONFIG.searchMs, 1);
+      $("meter").style.width = `${p * 100}%`;
+      $("scanCount").textContent = `${Math.floor(p * total).toLocaleString("en-GB")} records`;
+    }, 80));
+    this.timers.push(setTimeout(() => this.finish(), CONFIG.searchMs));
+  },
+  stop() { this.timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); this.timers = []; },
+  finish() {
+    this.stop();
+    $("meter").style.width = "100%";
+    $("scanCount").textContent = "2,481,336 records · 1 match";
+    $("rows").innerHTML = this.rowHtml({ vin: "JTMDB3FV70D482915", model: RAV4.model, colour: RAV4.colour, hex: RAV4.hex, reg: RAV4.reg, depot: RAV4.depot, status: "In service" }, true);
+    $("hit").innerHTML = `<div class="hit">
+      <svg class="thumb" viewBox="0 0 160 70" aria-hidden="true">
+        <ellipse cx="80" cy="60" rx="64" ry="5" fill="#00000022"/>
+        <path d="M14 46 L20 33 Q24 27 38 25 L58 13 Q70 8 98 11 L124 25 Q146 28 150 40 L151 48 Q151 52 146 52 L16 52 Q12 52 14 46Z" fill="#f4f6f7" stroke="#9aa5ad" stroke-width="1.5"/>
+        <path d="M62 16 L96 15 L118 27 L56 28Z" fill="#3a4a56"/><path d="M62 16 L74 15.5 L72 27 L54 28Z" fill="#4b5d6b"/>
+        <circle cx="42" cy="52" r="11" fill="#14181b"/><circle cx="42" cy="52" r="5" fill="#9aa5ad"/>
+        <circle cx="122" cy="52" r="11" fill="#14181b"/><circle cx="122" cy="52" r="5" fill="#9aa5ad"/>
+        <rect x="143" y="36" width="8" height="4" rx="1" fill="#ffe08a"/></svg>
+      <div><h3>Toyota RAV4 · Pearl White</h3><div>${RAV4.owner}</div><span class="tier">ADPULSE MEMBER · PLATINUM PRO</span></div>
+      <span class="go">Track vehicle →</span></div>`;
+    $("result").classList.add("show");
+  }
+};
+
+/* ===================== Tracking ===================== */
+const carSvg = `<svg class="rot" viewBox="0 0 30 62" aria-hidden="true">
+  <defs><linearGradient id="bd" x1="0" x2="1"><stop offset="0" stop-color="#dfe4e8"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#d5dbe0"/></linearGradient></defs>
+  <rect x="1" y="9" width="3" height="9" rx="1.5" fill="#15191c"/><rect x="26" y="9" width="3" height="9" rx="1.5" fill="#15191c"/>
+  <rect x="1" y="41" width="3" height="9" rx="1.5" fill="#15191c"/><rect x="26" y="41" width="3" height="9" rx="1.5" fill="#15191c"/>
+  <rect x="3" y="2" width="24" height="58" rx="9" fill="url(#bd)" stroke="#8d979f" stroke-width=".8"/>
+  <path d="M6.5 15 Q15 11 23.5 15 L22.5 23 L7.5 23Z" fill="#26323b"/>
+  <rect x="7" y="25" width="16" height="17" rx="3" fill="#eef1f3" stroke="#c4ccd2" stroke-width=".6"/>
+  <rect x="9" y="26" width="1.4" height="15" fill="#aab3ba"/><rect x="19.6" y="26" width="1.4" height="15" fill="#aab3ba"/>
+  <path d="M7.5 44 L22.5 44 L23.5 51 Q15 54 6.5 51Z" fill="#26323b"/>
+  <rect x="5" y="3.5" width="6" height="2.2" rx="1" fill="#ffe9a8"/><rect x="19" y="3.5" width="6" height="2.2" rx="1" fill="#ffe9a8"/>
+  <rect x="5" y="56" width="6" height="2" rx="1" fill="#d11a2a"/><rect x="19" y="56" width="6" height="2" rx="1" fill="#d11a2a"/>
+  <rect x="-0.5" y="19" width="3.5" height="3.5" rx="1" fill="#e6eaed" stroke="#8d979f" stroke-width=".5"/><rect x="27" y="19" width="3.5" height="3.5" rx="1" fill="#e6eaed" stroke="#8d979f" stroke-width=".5"/>
+</svg>`;
+
+const Tracker = {
+  map: null, ctx: null, car: null, trail: null, following: true, raf: null, lastSecond: -1, logged: new Set(),
+
+  async open() {
+    Views.show("tracking");
+    this.reset();
+    $("toast").style.display = "block";
+    $("toast").textContent = "Locating vehicle and building route…";
+    this.ensureMap();
+    this.ctx = await RouteService.load();
+    this.draw();
+    $("toast").textContent = this.ctx.live ? "Route: OSRM · Map data © OpenStreetMap contributors" : "Routing service unreachable — showing approximate M4 route";
+    this.begin();
+  },
+  ensureMap() {
+    if (this.map) return;
+    this.map = L.map("map", { zoomControl: true }).setView([CONFIG.origin.lat, CONFIG.origin.lng], 12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(this.map);
+    this.map.on("dragstart", () => { this.following = false; $("followBtn").textContent = "Following: off"; });
+  },
+  invalidate() { setTimeout(() => this.map && this.map.invalidateSize(), 50); },
+  reset() {
+    cancelAnimationFrame(this.raf);
+    this.logged.clear(); this.lastSecond = -1;
+    $("log").innerHTML = "";
+    $("pulse").classList.remove("stopped");
+    if (this.map) this.map.eachLayer((l) => { if (!(l instanceof L.TileLayer)) this.map.removeLayer(l); });
+  },
+  draw() {
+    const { route, dest } = this.ctx;
+    const latlngs = route.points.map((p) => [p.lat, p.lng]);
+    L.polyline(latlngs, { color: "#0a6ea8", weight: 9, opacity: .22 }).addTo(this.map);
+    L.polyline(latlngs, { color: "#0a6ea8", weight: 3, opacity: .75, dashArray: "2 7" }).addTo(this.map);
+    this.trail = L.polyline([], { color: "#0a6ea8", weight: 6, opacity: .95 }).addTo(this.map);
+    L.marker([dest.lat, dest.lng], { icon: L.divIcon({ className: "pin", html: '<div style="width:18px;height:18px;border-radius:50%;background:#eb0a1e;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>', iconSize: [18, 18] }) })
+      .addTo(this.map).bindTooltip(dest.name, { permanent: true, direction: "top", offset: [0, -8] });
+    L.circleMarker([route.points[0].lat, route.points[0].lng], { radius: 6, color: "#fff", weight: 2, fillColor: "#1b2a36", fillOpacity: 1 })
+      .addTo(this.map).bindTooltip(CONFIG.origin.name);
+    this.car = L.marker([route.points[0].lat, route.points[0].lng], {
+      icon: L.divIcon({ className: "car-icon", html: carSvg, iconSize: [30, 62], iconAnchor: [15, 31] }), zIndexOffset: 1000
+    }).addTo(this.map);
+    this.map.fitBounds(L.latLngBounds(latlngs), { padding: [50, 50] });
+  },
+  begin() {
+    if (!storage.get()) storage.set(String(Date.now()));
+    this.log("Trip started", `Departed ${CONFIG.origin.name}`, 0);
+    const loop = () => { this.tick(); if (!this.finished) this.raf = requestAnimationFrame(loop); };
+    this.finished = false;
+    loop();
+  },
+  tick() {
+    const { route } = this.ctx;
+    const elapsed = Math.min(Date.now() - Number(storage.get()), CONFIG.tripMs);
+    const distance = (elapsed / CONFIG.tripMs) * CONFIG.stopAt * route.length;
+    const p = route.at(distance);
+    this.car.setLatLng([p.lat, p.lng]);
+    const rot = this.car.getElement()?.querySelector(".rot");
+    if (rot) rot.style.transform = `rotate(${p.bearing}deg)`;
+    if (this.following && this.map) this.map.panTo([p.lat, p.lng], { animate: false });
+
+    const sec = Math.floor(elapsed / 1000);
+    if (sec === this.lastSecond) return;
+    this.lastSecond = sec;
+    const stopped = elapsed >= CONFIG.tripMs;
+    this.trail.setLatLngs(route.slice(distance));
+    const mph = stopped ? 0 : (route.length * CONFIG.stopAt / (CONFIG.tripMs / 1000)) * 2.23694 + Math.sin(sec / 3) * 0.4;
+    const miles = distance / 1609.344, remain = (route.length - distance) / 1609.344;
+    $("stateText").textContent = stopped ? "Stationary" : "In transit";
+    $("pulse").classList.toggle("stopped", stopped);
+    $("progress").style.width = `${(distance / route.length) * 100}%`;
+    $("coveredTxt").textContent = `${miles.toFixed(1)} mi covered`;
+    $("remainTxt").textContent = `${remain.toFixed(1)} mi to destination`;
+    $("speed").textContent = `${Math.max(0, mph).toFixed(1)} mph`;
+    $("elapsed").textContent = clock(elapsed);
+    $("heading").textContent = stopped ? "—" : `${Math.round(p.bearing)}° ${Geo.compass(p.bearing)}`;
+    $("pos").textContent = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+    $("ping").textContent = new Date().toLocaleTimeString("en-GB");
+    [[0.25, "25% of route"], [0.5, "Halfway point"], [0.75, "75% of route"]].forEach(([f, label]) => {
+      if (distance / route.length >= f * CONFIG.stopAt && !this.logged.has(f)) { this.logged.add(f); this.log(label, "Position update received", elapsed); }
+    });
+    if (stopped && !this.logged.has("stop")) {
+      this.logged.add("stop");
+      this.log("Vehicle stopped", `Ignition off · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`, elapsed);
+      this.finished = true;
+    }
+  },
+  log(title, detail, elapsed) {
+    const li = document.createElement("li");
+    li.innerHTML = `<time>${clock(elapsed)}</time><div><strong>${title}</strong><div style="color:var(--muted)">${detail}</div></div>`;
+    $("log").prepend(li);
+  },
+  restart() { storage.clear(); this.open(); },
+  toggleFollow() {
+    this.following = !this.following;
+    $("followBtn").textContent = `Following: ${this.following ? "on" : "off"}`;
+    if (this.following && this.car) this.map.panTo(this.car.getLatLng());
+  }
+};
+
+/* ===================== Boot ===================== */
+Login.init();
+$("hit").addEventListener("click", () => Tracker.open());
+$("restartBtn").addEventListener("click", () => Tracker.restart());
+$("followBtn").addEventListener("click", () => Tracker.toggleFollow());
+</script>
+</body>
+</html>
