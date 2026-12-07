@@ -17,8 +17,6 @@ html,body{height:100%;margin:0}
 body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 .view{display:none;height:100%}
 .view.active{display:block}
-
-/* Splash */
 #splash{background:radial-gradient(120% 90% at 50% 0%,var(--sky-2) 0%,var(--sky) 60%,#6ab9e0 100%);color:#08283b}
 #splash.active{display:grid;place-items:center;padding:24px}
 .login{width:min(420px,100%);text-align:center}
@@ -33,8 +31,6 @@ body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica
 .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
 .login .msg{min-height:20px;margin-top:12px;font-size:13px;color:#7a0b16}
 .login .foot{margin-top:34px;font-size:12px;opacity:.65}
-
-/* App chrome */
 .shell{display:flex;flex-direction:column;height:100%}
 .appbar{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
 .appbar svg{width:34px;flex:none}
@@ -42,8 +38,6 @@ body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica
 .appbar .sub{color:var(--muted);font-size:12px}
 .appbar .spacer{flex:1}
 .chip{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-
-/* Search */
 .page{flex:1;overflow:auto;padding:20px;max-width:1040px;width:100%;margin:0 auto}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
 .q{padding:16px 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
@@ -65,8 +59,6 @@ body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica
 .tier{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#e8d08a;background:#17130a;border:1px solid #6d5a1f}
 .go{color:var(--accent);font-weight:600;white-space:nowrap}
 .thumb{width:140px}
-
-/* Tracking */
 .track{flex:1;display:grid;grid-template-columns:1fr;min-height:0}
 @media(min-width:900px){.track{grid-template-columns:1fr 360px}}
 #map{height:100%;min-height:320px;background:#dfe6ea}
@@ -88,8 +80,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
 .actions .btn{padding:0 14px;font-size:13px;min-height:38px}
 .toast{position:absolute;z-index:1000;left:16px;bottom:16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--muted);box-shadow:var(--shadow);max-width:calc(100% - 32px)}
 .mapwrap{position:relative;min-height:0}
-
-/* Car marker */
 .car-icon{filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
 .car-icon .rot{width:30px;height:62px;transform-origin:50% 50%;transition:transform .4s linear}
 .pin{display:grid;place-items:center}
@@ -97,7 +87,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
 </head>
 <body>
 
-<!-- 1. Splash / employee login -->
 <main id="splash" class="view active">
   <div class="login">
     <div class="logo-badge"><svg viewBox="-60 -40 120 80" role="img" aria-label="Toyota"><g fill="none" stroke="#eb0a1e" stroke-width="6"><ellipse rx="54" ry="35"/><ellipse cx="0" cy="-4" rx="31" ry="14"/><ellipse cx="0" cy="4" rx="13" ry="27"/></g></svg></div>
@@ -111,7 +100,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
   </div>
 </main>
 
-<!-- 2. Database search -->
 <main id="search" class="view">
   <div class="shell">
     <header class="appbar">
@@ -136,7 +124,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
   </div>
 </main>
 
-<!-- 3. Tracking -->
 <main id="tracking" class="view">
   <div class="shell">
     <header class="appbar">
@@ -186,20 +173,26 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:550}
 "use strict";
 
 /* ===================== Config ===================== */
+const H = 60 * 60 * 1000;
 const CONFIG = Object.freeze({
   employeePattern: /^\d{4,10}$/,
   searchMs: 10000,
-  tripMs: 2 * 60 * 60 * 1000,      // 2 hours of movement
-  stopAt: 0.86,                     // fraction of route where the car halts
-  origin: { name: "Slough", lat: 51.5105, lng: -0.5950 },
+  // Journey timeline (ms since trip start). Vehicle drives in windows with an overnight rest between,
+  // then halts for good at the end of the last window, well short of the destination.
+  driveWindows: [[0, 4 * H]],
+  timeScale: 4,                     // 4 simulated hours of driving play out in 1 real hour
+  tripMs: 4 * H,
+  stopAt: 0.35,                     // fraction of route where the car finally halts (far from the pin)
+  origin: { name: "Inverness", lat: 57.4778, lng: -4.2247 },
   destination: { name: "37 Hughes Road, Hayes UB3 3AW", lat: 51.5036, lng: -0.4198 },
   geocodeUrl: "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=gb&q=",
   routeUrl: (a, b) => `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`,
-  fallbackRoute: [ // approximate M4 corridor, used only if routing service is unreachable
-    [51.5105,-0.5950],[51.5090,-0.5700],[51.5040,-0.5400],[51.4990,-0.5100],[51.4960,-0.4800],
-    [51.4950,-0.4550],[51.4975,-0.4410],[51.5010,-0.4330],[51.5030,-0.4260],[51.5036,-0.4198]
+  fallbackRoute: [ // approximate A9 / M6 / M40 corridor, used only if routing service is unreachable
+    [57.4778,-4.2247],[57.1900,-3.8300],[56.7000,-3.7300],[56.4000,-3.4300],[56.1200,-3.9400],[55.8600,-4.2500],
+    [55.4000,-3.6000],[54.8900,-2.9300],[54.1000,-2.7800],[53.7600,-2.7000],[53.4000,-2.4500],[53.0000,-2.1800],
+    [52.4800,-1.8900],[52.2400,-0.9000],[51.7500,-1.2600],[51.6300,-0.7500],[51.5036,-0.4198]
   ],
-  storageKey: "toyota-rav4-trip-start"
+  storageKey: "toyota-rav4-trip-start-v4"
 });
 
 const RAV4 = Object.freeze({ model: "RAV4", colour: "Pearl White", hex: "#f4f6f7", reg: "LS74 RVH", depot: "Heathrow", owner: "Jasvir Singh", tier: "Adpulse Platinum Pro" });
@@ -365,8 +358,20 @@ const carSvg = `<svg class="rot" viewBox="0 0 30 62" aria-hidden="true">
   <rect x="-0.5" y="19" width="3.5" height="3.5" rx="1" fill="#e6eaed" stroke="#8d979f" stroke-width=".5"/><rect x="27" y="19" width="3.5" height="3.5" rx="1" fill="#e6eaed" stroke="#8d979f" stroke-width=".5"/>
 </svg>`;
 
+/* Driving schedule helpers */
+const Schedule = {
+  totalDrive: CONFIG.driveWindows.reduce((s, [a, b]) => s + (b - a), 0),
+  finalEnd: CONFIG.driveWindows[CONFIG.driveWindows.length - 1][1],
+  driven(elapsed) {
+    return CONFIG.driveWindows.reduce((s, [a, b]) => s + Math.max(0, Math.min(elapsed, b) - a), 0);
+  },
+  moving(elapsed) {
+    return CONFIG.driveWindows.some(([a, b]) => elapsed >= a && elapsed < b);
+  }
+};
+
 const Tracker = {
-  map: null, ctx: null, car: null, trail: null, following: true, raf: null, lastSecond: -1, logged: new Set(),
+  map: null, ctx: null, car: null, trail: null, following: true, raf: null, lastSecond: -1, logged: new Set(), finished: false,
 
   async open() {
     Views.show("tracking");
@@ -376,19 +381,19 @@ const Tracker = {
     this.ensureMap();
     this.ctx = await RouteService.load();
     this.draw();
-    $("toast").textContent = this.ctx.live ? "Route: OSRM · Map data © OpenStreetMap contributors" : "Routing service unreachable — showing approximate M4 route";
+    $("toast").textContent = this.ctx.live ? "Route: OSRM · Map data © OpenStreetMap contributors" : "Routing service unreachable — showing approximate route";
     this.begin();
   },
   ensureMap() {
     if (this.map) return;
-    this.map = L.map("map", { zoomControl: true }).setView([CONFIG.origin.lat, CONFIG.origin.lng], 12);
+    this.map = L.map("map", { zoomControl: true }).setView([CONFIG.origin.lat, CONFIG.origin.lng], 6);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(this.map);
     this.map.on("dragstart", () => { this.following = false; $("followBtn").textContent = "Following: off"; });
   },
   invalidate() { setTimeout(() => this.map && this.map.invalidateSize(), 50); },
   reset() {
     cancelAnimationFrame(this.raf);
-    this.logged.clear(); this.lastSecond = -1;
+    this.logged.clear(); this.lastSecond = -1; this.finished = false;
     $("log").innerHTML = "";
     $("pulse").classList.remove("stopped");
     if (this.map) this.map.eachLayer((l) => { if (!(l instanceof L.TileLayer)) this.map.removeLayer(l); });
@@ -417,43 +422,46 @@ const Tracker = {
   },
   tick() {
     const { route } = this.ctx;
-    const elapsed = Math.min(Date.now() - Number(storage.get()), CONFIG.tripMs);
-    const distance = (elapsed / CONFIG.tripMs) * CONFIG.stopAt * route.length;
+    const elapsed = Math.min((Date.now() - Number(storage.get())) * CONFIG.timeScale, CONFIG.tripMs);
+    const distance = (Schedule.driven(elapsed) / Schedule.totalDrive) * CONFIG.stopAt * route.length;
     const p = route.at(distance);
     this.car.setLatLng([p.lat, p.lng]);
     const rot = this.car.getElement()?.querySelector(".rot");
-    if (rot) rot.style.transform = `rotate(${p.bearing}deg)`;
+    if (rot && Schedule.moving(elapsed)) rot.style.transform = `rotate(${p.bearing}deg)`;
     if (this.following && this.map) this.map.panTo([p.lat, p.lng], { animate: false });
 
     const sec = Math.floor(elapsed / 1000);
     if (sec === this.lastSecond) return;
     this.lastSecond = sec;
-    const stopped = elapsed >= CONFIG.tripMs;
+    const moving = Schedule.moving(elapsed);
+    const stopped = elapsed >= Schedule.finalEnd;
     this.trail.setLatLngs(route.slice(distance));
-    const mph = stopped ? 0 : (route.length * CONFIG.stopAt / (CONFIG.tripMs / 1000)) * 2.23694 + Math.sin(sec / 3) * 0.4;
+    const cruiseMph = (route.length * CONFIG.stopAt / (Schedule.totalDrive / 1000)) * 2.23694;
+    const mph = moving ? cruiseMph + Math.sin(sec / 3) * 0.6 : 0;
     const miles = distance / 1609.344, remain = (route.length - distance) / 1609.344;
-    $("stateText").textContent = stopped ? "Stationary" : "In transit";
-    $("pulse").classList.toggle("stopped", stopped);
+    $("stateText").textContent = stopped ? "Stationary" : moving ? "In transit" : "Rest stop";
+    $("pulse").classList.toggle("stopped", !moving);
     $("progress").style.width = `${(distance / route.length) * 100}%`;
     $("coveredTxt").textContent = `${miles.toFixed(1)} mi covered`;
-    $("remainTxt").textContent = `${remain.toFixed(1)} mi to destination`;
+    $("remainTxt").textContent = stopped ? `${remain.toFixed(0)} mi to destination · ETA ~2 days` : `${remain.toFixed(1)} mi to destination`;
     $("speed").textContent = `${Math.max(0, mph).toFixed(1)} mph`;
-    $("elapsed").textContent = clock(elapsed);
-    $("heading").textContent = stopped ? "—" : `${Math.round(p.bearing)}° ${Geo.compass(p.bearing)}`;
+    $("elapsed").textContent = clock(elapsed / CONFIG.timeScale);
+    $("heading").textContent = moving ? `${Math.round(p.bearing)}° ${Geo.compass(p.bearing)}` : "—";
     $("pos").textContent = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
     $("ping").textContent = new Date().toLocaleTimeString("en-GB");
+
     [[0.25, "25% of route"], [0.5, "Halfway point"], [0.75, "75% of route"]].forEach(([f, label]) => {
       if (distance / route.length >= f * CONFIG.stopAt && !this.logged.has(f)) { this.logged.add(f); this.log(label, "Position update received", elapsed); }
     });
     if (stopped && !this.logged.has("stop")) {
       this.logged.add("stop");
-      this.log("Vehicle stopped", `Ignition off · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`, elapsed);
+      this.log("Vehicle stopped", `Ignition off · ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`, Schedule.finalEnd);
       this.finished = true;
     }
   },
   log(title, detail, elapsed) {
     const li = document.createElement("li");
-    li.innerHTML = `<time>${clock(elapsed)}</time><div><strong>${title}</strong><div style="color:var(--muted)">${detail}</div></div>`;
+    li.innerHTML = `<time>${clock(elapsed / CONFIG.timeScale)}</time><div><strong>${title}</strong><div style="color:var(--muted)">${detail}</div></div>`;
     $("log").prepend(li);
   },
   restart() { storage.clear(); this.open(); },
